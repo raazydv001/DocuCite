@@ -1,20 +1,26 @@
 import os
 from dotenv import load_dotenv
 
+# Load environment variables
 load_dotenv()
 
 
-# OpenRouter configuration
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+# Gemini API configuration
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
+GEMINI_API_BASE_URL = os.getenv(
+    "GEMINI_API_BASE_URL",
+    "https://generativelanguage.googleapis.com"
+)
 
 LLM_MODEL = os.getenv(
     "LLM_MODEL",
-    "meta-llama/llama-3.3-70b-instruct:free"
+    "gemini-3.5-flash-lite"
 )
 
 EMBEDDING_MODEL = os.getenv(
     "EMBEDDING_MODEL",
-    "text-embedding-3-small"
+    "gemini-embedding-001"
 )
 
 
@@ -31,10 +37,14 @@ COLLECTION_NAME = os.getenv(
 
 
 def validate_config():
+    """
+    Validate Gemini API configuration.
+    """
 
-    if not OPENROUTER_API_KEY:
+    if not GEMINI_API_KEY:
         raise ValueError(
-            "OPENROUTER_API_KEY is missing. Please configure it in .env"
+            "GEMINI_API_KEY is missing. "
+            "Please configure it in .env"
         )
 
     if not LLM_MODEL:
