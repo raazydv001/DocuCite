@@ -9,6 +9,10 @@ from config.settings import (
 from rag.embeddings import get_embeddings
 
 
+# --------------------------------------------------
+# Get ChromaDB Collection
+# --------------------------------------------------
+
 def get_collection():
 
     client = chromadb.PersistentClient(
@@ -25,10 +29,27 @@ def get_collection():
     return collection
 
 
+# --------------------------------------------------
+# Store Document Chunks
+# --------------------------------------------------
+
 def store_chunks(chunks):
 
     if not chunks:
         raise ValueError("No chunks available to store.")
+
+    # Ignore chunks containing empty text.
+    valid_chunks = [
+        chunk for chunk in chunks
+        if isinstance(chunk, dict)
+        and isinstance(chunk.get("text"), str)
+        and chunk["text"].strip()
+    ]
+
+    if not valid_chunks:
+        raise ValueError(
+            "All document chunks are empty. Nothing to store."
+        )
 
     collection = get_collection()
 
@@ -39,9 +60,9 @@ def store_chunks(chunks):
     total_stored = 0
     batch_size = 32
 
-    for start in range(0, len(chunks), batch_size):
+    for start in range(0, len(valid_chunks), batch_size):
 
-        batch = chunks[start:start + batch_size]
+        batch = valid_chunks[start:start + batch_size]
 
         documents = []
         metadatas = []
@@ -51,10 +72,14 @@ def store_chunks(chunks):
 
             documents.append(chunk["text"])
 
+            raw_metadata = chunk.get("metadata") or {}
+
+            # ChromaDB metadata must contain supported values.
             metadata = {
                 key: value
-                for key, value in chunk["metadata"].items()
+                for key, value in raw_metadata.items()
                 if value is not None
+                and isinstance(value, (str, int, float, bool))
             }
 
             metadatas.append(metadata)
@@ -63,18 +88,16 @@ def store_chunks(chunks):
             page = metadata.get("page", "none")
             chunk_id = metadata.get("chunk_id", 0)
 
-            chunk_unique_id = (
-                f"{source}_{page}_{chunk_id}"
-            )
+            unique_id = f"{source}_{page}_{chunk_id}"
 
-            ids.append(chunk_unique_id)
+            ids.append(unique_id)
 
-        # Convert document chunks into embeddings.
+        # Generate Gemini embeddings.
         vectors = embeddings_model.embed_documents(
             documents
         )
 
-        # Save documents, vectors and metadata.
+        # Store in ChromaDB.
         collection.upsert(
             ids=ids,
             embeddings=vectors,
@@ -87,8 +110,39 @@ def store_chunks(chunks):
     return total_stored
 
 
+# --------------------------------------------------
+# Get Number of Stored Records
+# --------------------------------------------------
+
 def get_collection_count():
 
     collection = get_collection()
 
     return collection.count()
+
+
+# --------------------------------------------------
+# Clear All Stored Records
+# --------------------------------------------------
+
+def clear_collection():
+
+    collection = get_collection()
+
+    total_deleted = 0
+
+    # Delete records in batches of 500.
+    while True:
+
+        result = collection.get(limit=500)
+
+        ids = result.get("ids", [])
+
+        if not ids:
+            break
+
+        collection.delete(ids=ids)
+
+        total_deleted += len(ids)
+
+    return total_deleted

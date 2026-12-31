@@ -1,13 +1,13 @@
+
 import os
 from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv()
-
 
 # Gemini API configuration
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
+# Informational: the native Gemini integration manages its own API endpoint.
 GEMINI_API_BASE_URL = os.getenv(
     "GEMINI_API_BASE_URL",
     "https://generativelanguage.googleapis.com"
@@ -20,9 +20,8 @@ LLM_MODEL = os.getenv(
 
 EMBEDDING_MODEL = os.getenv(
     "EMBEDDING_MODEL",
-    "gemini-embedding-001"
+    "models/gemini-embedding-001"
 )
-
 
 # ChromaDB configuration
 CHROMA_DB_PATH = os.getenv(
@@ -35,16 +34,15 @@ COLLECTION_NAME = os.getenv(
     "docucite"
 )
 
+# Text chunking configuration
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 150
+
 
 def validate_config():
-    """
-    Validate Gemini API configuration.
-    """
-
     if not GEMINI_API_KEY:
         raise ValueError(
-            "GEMINI_API_KEY is missing. "
-            "Please configure it in .env"
+            "GEMINI_API_KEY is missing. Please configure it in .env"
         )
 
     if not LLM_MODEL:
