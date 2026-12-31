@@ -56,6 +56,7 @@ ChromaDB	Persistent vector database
 PyMuPDF	PDF text extraction, page by page
 python-docx	DOCX text extraction
 python-dotenv	Load environment variables from .env
+
 📁 Project Structure
 DocuCite/
 │
@@ -96,6 +97,8 @@ DocuCite/
 ├── .gitignore
 ├── requirements.txt
 └── README.md
+
+
 chroma_db/ is generated and populated when documents are indexed. It is local application data and should not be committed to GitHub.
 
 ⚙️ Getting Started
