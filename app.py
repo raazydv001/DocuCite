@@ -9,15 +9,15 @@ from rag.vector_store import (
     get_collection,
     get_collection_count,
     clear_collection,
+    delete_document,
 )
 from rag.retriever import retrieve_documents
 from rag.pipeline import answer_question
 
 
 # --------------------------------------------------
-# Page configuration (must be the first Streamlit call)
+# Page configuration
 # --------------------------------------------------
-
 st.set_page_config(
     page_title="DocuCite | Document Assistant",
     page_icon="📚",
@@ -27,99 +27,376 @@ st.set_page_config(
 
 
 # --------------------------------------------------
-# Styling
+# Custom styling: stronger contrast and consistent layout
 # --------------------------------------------------
-
 st.markdown(
     """
     <style>
-        .stApp {
-            background: #f5f6fa;
+        :root {
+            --dc-bg: #f3f6fb;
+            --dc-panel: #ffffff;
+            --dc-ink: #172033;
+            --dc-muted: #586579;
+            --dc-soft: #eef3fa;
+            --dc-line: #d9e1ec;
+            --dc-blue: #2457d6;
+            --dc-blue-dark: #1946b5;
+            --dc-green: #137a50;
+            --dc-green-bg: #e8f6ef;
+            --dc-red: #a52828;
+        }
+
+        .stApp,
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"] {
+            background: var(--dc-bg) !important;
+            color: var(--dc-ink) !important;
         }
 
         .block-container {
-            max-width: 1750px;
-            padding-top: 1.25rem;
-            padding-bottom: 1.5rem;
+            max-width: 1900px;
+            padding-top: 1.1rem;
+            padding-bottom: 2rem;
+            padding-left: 1.4rem;
+            padding-right: 1.4rem;
         }
 
         [data-testid="stHeader"] {
-            background: transparent;
+            background: transparent !important;
         }
 
-        [data-testid="stVerticalBlockBorderWrapper"] {
-            background: #ffffff;
-            border: 1px solid #e7e9ef;
-            border-radius: 15px;
+        /* Main text: readable on light backgrounds */
+        .stMarkdown,
+        .stMarkdown p,
+        .stMarkdown li,
+        .stMarkdown strong,
+        .stText,
+        label,
+        [data-testid="stMetricLabel"],
+        [data-testid="stMetricValue"],
+        [data-testid="stMetricDelta"] {
+            color: var(--dc-ink) !important;
         }
 
-        [data-testid="stFileUploaderDropzone"] {
-            background: #fbfcff;
-            border: 1.5px dashed #cbd2df;
-            border-radius: 13px;
+        h1, h2, h3, h4 {
+            color: var(--dc-ink) !important;
+            letter-spacing: -0.025em;
         }
 
-        [data-testid="stFileUploaderDropzone"]:hover {
-            border-color: #64748b;
-        }
+        h1 { font-size: 1.85rem !important; }
+        h2 { font-size: 1.35rem !important; }
+        h3 { font-size: 1.08rem !important; }
 
-        .brand-title {
-            font-size: 1.35rem;
-            font-weight: 750;
-            letter-spacing: -0.4px;
-            color: #202633;
-            margin-bottom: 0;
-        }
-
+        [data-testid="stCaptionContainer"],
+        .stCaption,
         .muted-text {
-            color: #788191;
-            font-size: 0.86rem;
+            color: var(--dc-muted) !important;
         }
 
-        .section-eyebrow {
-            color: #7b8494;
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.09em;
-            text-transform: uppercase;
-            margin-bottom: 0.3rem;
+        /* Cards and panels */
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: var(--dc-panel) !important;
+            border: 1px solid var(--dc-line) !important;
+            border-radius: 16px !important;
+            box-shadow: 0 3px 12px rgba(23, 32, 51, 0.045);
         }
 
-        .status-dot {
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #16a36a;
-            margin-right: 6px;
+        [data-testid="stHorizontalBlock"] {
+            gap: 1rem;
         }
 
+        /* Buttons */
         div.stButton > button {
-            border-radius: 10px;
-            font-weight: 600;
-            min-height: 2.55rem;
+            min-height: 2.65rem;
+            border-radius: 10px !important;
+            border: 1px solid #cbd5e1 !important;
+            background: #ffffff !important;
+            color: #172033 !important;
+            font-weight: 650 !important;
+            transition: all 120ms ease-in-out;
         }
 
-        div[data-testid="stChatMessage"] {
-            border: 1px solid #edf0f4;
-            border-radius: 13px;
-            padding: 0.7rem 0.85rem;
-            background: #ffffff;
+        div.stButton > button:hover {
+            border-color: var(--dc-blue) !important;
+            color: var(--dc-blue-dark) !important;
+            background: #f2f6ff !important;
         }
 
-        div[data-testid="stChatInput"] {
-            background: #ffffff;
+        div.stButton > button[kind="primary"],
+        div.stButton > button[data-testid="baseButton-primary"] {
+            background: var(--dc-blue) !important;
+            border: 1px solid var(--dc-blue) !important;
+            color: #ffffff !important;
+        }
+
+        div.stButton > button[kind="primary"]:hover,
+        div.stButton > button[data-testid="baseButton-primary"]:hover {
+            background: var(--dc-blue-dark) !important;
+            border-color: var(--dc-blue-dark) !important;
+            color: #ffffff !important;
+        }
+
+        div.stButton > button:disabled {
+            background: #edf0f5 !important;
+            color: #7b8494 !important;
+            border-color: #dce2eb !important;
+        }
+
+        /* Upload zone */
+        [data-testid="stFileUploaderDropzone"] {
+            background: #f8faff !important;
+            border: 2px dashed #9eafc8 !important;
+            border-radius: 13px !important;
+        }
+
+        [data-testid="stFileUploaderDropzone"] * {
+            color: #26344a !important;
+        }
+
+        [data-testid="stFileUploaderDropzone"] button {
+            background: #ffffff !important;
+            color: var(--dc-blue-dark) !important;
+            border: 1px solid #b9c8df !important;
+        }
+
+        /* Inputs */
+        input, textarea,
+        [data-baseweb="input"] input,
+        [data-baseweb="textarea"] textarea {
+            background: #ffffff !important;
+            color: var(--dc-ink) !important;
+            border-color: #cbd5e1 !important;
+            caret-color: var(--dc-blue) !important;
+        }
+
+        input::placeholder,
+        textarea::placeholder {
+            color: #69778c !important;
+            opacity: 1 !important;
+        }
+
+        [data-testid="stChatInput"] {
+            background: #ffffff !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 13px !important;
+        }
+
+        [data-testid="stChatInput"] textarea {
+            color: var(--dc-ink) !important;
+        }
+
+        /* Chat messages and ChatGPT-like answer formatting */
+        [data-testid="stChatMessage"] {
+            background: #ffffff !important;
+            border: 1px solid #e0e6ef !important;
+            border-radius: 14px !important;
+            padding: 0.9rem 1rem !important;
+            margin-bottom: 0.8rem !important;
+        }
+
+        [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {
+            color: var(--dc-ink) !important;
+            font-size: 0.94rem !important;
+            line-height: 1.72 !important;
+        }
+
+        [data-testid="stChatMessage"] p,
+        [data-testid="stChatMessage"] li {
+            color: var(--dc-ink) !important;
+            line-height: 1.72 !important;
+            margin-bottom: 0.55rem !important;
+        }
+
+        [data-testid="stChatMessage"] h1,
+        [data-testid="stChatMessage"] h2,
+        [data-testid="stChatMessage"] h3,
+        [data-testid="stChatMessage"] h4 {
+            color: #172033 !important;
+            font-weight: 750 !important;
+            letter-spacing: -0.02em !important;
+            margin-top: 1rem !important;
+            margin-bottom: 0.55rem !important;
+        }
+
+        [data-testid="stChatMessage"] h1 { font-size: 1.35rem !important; }
+        [data-testid="stChatMessage"] h2 { font-size: 1.2rem !important; }
+        [data-testid="stChatMessage"] h3 { font-size: 1.05rem !important; }
+
+        [data-testid="stChatMessage"] ul,
+        [data-testid="stChatMessage"] ol {
+            padding-left: 1.45rem !important;
+            margin-top: 0.35rem !important;
+            margin-bottom: 0.8rem !important;
+        }
+
+        [data-testid="stChatMessage"] blockquote {
+            border-left: 3px solid #4775df !important;
+            background: #f4f7fd !important;
+            padding: 0.55rem 0.85rem !important;
+            border-radius: 0 8px 8px 0 !important;
+            color: #35445d !important;
+        }
+
+        [data-testid="stChatMessage"] pre {
+            background: #101827 !important;
+            border: 1px solid #26344a !important;
+            border-radius: 10px !important;
+            padding: 0.9rem !important;
+        }
+
+        [data-testid="stChatMessage"] pre code {
+            color: #f1f5f9 !important;
+            background: transparent !important;
+        }
+
+        [data-testid="stChatMessage"] code:not(pre code) {
+            background: #eef2f8 !important;
+            color: #173e94 !important;
+            padding: 0.12rem 0.35rem !important;
+            border-radius: 5px !important;
+        }
+
+        [data-testid="stChatMessage"] table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            font-size: 0.88rem !important;
+        }
+
+        [data-testid="stChatMessage"] th {
+            background: #eef3fb !important;
+            color: #172033 !important;
+            font-weight: 750 !important;
+            text-align: left !important;
+        }
+
+        [data-testid="stChatMessage"] th,
+        [data-testid="stChatMessage"] td {
+            border: 1px solid #dce4ef !important;
+            padding: 0.5rem 0.65rem !important;
+            color: #26344a !important;
+        }
+
+        [data-testid="stChatMessage"] hr {
+            border-color: #e1e7f0 !important;
+            margin: 0.9rem 0 !important;
+        }
+
+        /* Expanders, metrics and dividers */
+        [data-testid="stExpander"] {
+            border: 1px solid var(--dc-line) !important;
+            border-radius: 11px !important;
+            background: #ffffff !important;
+        }
+
+        [data-testid="stMetric"] {
+            background: #f8faff;
+            border: 1px solid #e0e7f1;
             border-radius: 12px;
+            padding: 0.65rem 0.8rem;
+        }
+
+        [data-testid="stMetricLabel"] {
+            color: #526176 !important;
+        }
+
+        [data-testid="stMetricValue"] {
+            color: #14213a !important;
+            font-weight: 750 !important;
         }
 
         hr {
-            border-color: #edf0f4;
+            border-color: #e2e8f0 !important;
         }
 
-        @media (max-width: 900px) {
+        /* App-specific labels */
+        .dc-eyebrow {
+            color: #526176;
+            font-size: 0.69rem;
+            font-weight: 800;
+            letter-spacing: 0.11em;
+            text-transform: uppercase;
+            margin: 0 0 0.35rem 0;
+        }
+
+        .dc-brand {
+            color: #15213a;
+            font-size: 1.38rem;
+            line-height: 1.2;
+            font-weight: 800;
+            letter-spacing: -0.04em;
+            margin: 0;
+        }
+
+        .dc-subtitle {
+            color: #586579;
+            font-size: 0.84rem;
+            margin-top: 0.25rem;
+        }
+
+        .dc-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.32rem 0.62rem;
+            background: var(--dc-green-bg);
+            color: var(--dc-green);
+            border: 1px solid #bce5ce;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 750;
+        }
+
+        .dc-status-dot {
+            width: 7px;
+            height: 7px;
+            background: #15935f;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .dc-step {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            color: #36445b;
+            font-size: 0.82rem;
+            margin: 0.3rem 0;
+        }
+
+        .dc-step-number {
+            width: 1.45rem;
+            height: 1.45rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: #e9efff;
+            color: #214eb9;
+            font-size: 0.73rem;
+            font-weight: 800;
+        }
+
+        .dc-empty {
+            background: #f7f9fd;
+            border: 1px dashed #cbd5e1;
+            border-radius: 13px;
+            padding: 1rem;
+            color: #536176;
+            text-align: center;
+        }
+
+        @media (max-width: 1100px) {
             .block-container {
-                padding-left: 1rem;
-                padding-right: 1rem;
+                padding-left: 0.8rem;
+                padding-right: 0.8rem;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .block-container {
+                padding-top: 0.6rem;
+                padding-left: 0.55rem;
+                padding-right: 0.55rem;
             }
         }
     </style>
@@ -131,7 +408,6 @@ st.markdown(
 # --------------------------------------------------
 # Session state
 # --------------------------------------------------
-
 DEFAULT_STATE = {
     "extracted_documents": [],
     "document_chunks": [],
@@ -147,9 +423,7 @@ for state_key, default_value in DEFAULT_STATE.items():
 # --------------------------------------------------
 # Helper functions
 # --------------------------------------------------
-
 def format_file_size(size_in_bytes):
-    """Return a readable file size."""
     if size_in_bytes < 1024:
         return f"{size_in_bytes} B"
     if size_in_bytes < 1024 * 1024:
@@ -158,16 +432,14 @@ def format_file_size(size_in_bytes):
 
 
 def get_indexed_sources():
-    """Read indexed filenames and chunk counts from persistent ChromaDB."""
+    """Return indexed filenames and their stored chunk counts."""
     collection = get_collection()
     stored_data = collection.get(include=["metadatas"])
-
     source_counts = {}
 
     for metadata in stored_data.get("metadatas", []) or []:
         if not metadata:
             continue
-
         source_name = metadata.get("source")
         if source_name:
             source_counts[source_name] = source_counts.get(source_name, 0) + 1
@@ -176,53 +448,52 @@ def get_indexed_sources():
 
 
 def render_sources(sources):
-    """Display source names and page numbers returned by the RAG pipeline."""
+    """Render source references separately from the generated answer."""
     if not sources:
         return
 
-    st.caption("Sources used")
+    st.markdown("**Sources**")
     for source in sources:
         source_name = source.get("source", "Unknown")
         page_number = source.get("page")
-
         if page_number is not None:
-            st.markdown(f"📄 **{source_name}** · Page {page_number}")
+            st.caption(f"📄 {source_name}  ·  Page {page_number}")
         else:
-            st.markdown(f"📄 **{source_name}**")
+            st.caption(f"📄 {source_name}")
 
 
 def render_chat_message(message):
-    """Render a saved chat message, including citations and retrieved chunks."""
+    """Render assistant responses as Markdown (headings, lists, tables and code)."""
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        # Gemini's answer is Markdown generated by the RAG prompt.
+        # unsafe_allow_html=False keeps model output from injecting HTML.
+        st.markdown(message["content"], unsafe_allow_html=False)
 
         if message.get("sources"):
+            st.divider()
             render_sources(message["sources"])
 
         retrieved = message.get("retrieved_documents") or []
         if retrieved:
             with st.expander("View retrieved document chunks"):
                 for index, document in enumerate(retrieved, start=1):
-                    metadata = document.get("metadata", {})
+                    metadata = document.get("metadata") or {}
                     source_name = metadata.get("source", "Unknown")
                     page_number = metadata.get("page")
-
                     heading = f"Chunk {index} · {source_name}"
                     if page_number is not None:
                         heading += f" · Page {page_number}"
 
                     st.markdown(f"**{heading}**")
                     st.write(document.get("text", ""))
-                    if document.get("distance") is not None:
-                        st.caption(
-                            f"Cosine distance: {document['distance']:.4f}"
-                        )
+                    distance = document.get("distance")
+                    if distance is not None:
+                        st.caption(f"Cosine distance: {distance:.4f}")
 
 
 # --------------------------------------------------
-# Load database status
+# Database status
 # --------------------------------------------------
-
 try:
     total_records = get_collection_count()
     indexed_sources = get_indexed_sources()
@@ -234,52 +505,91 @@ except Exception as error:
 
 
 # --------------------------------------------------
+# App header
+# --------------------------------------------------
+header_left, header_right = st.columns([0.72, 0.28], vertical_alignment="center")
+
+with header_left:
+    st.markdown(
+        "<p class='dc-brand'>📚 DocuCite</p>"
+        "<p class='dc-subtitle'>Your private document knowledge workspace</p>",
+        unsafe_allow_html=True,
+    )
+
+with header_right:
+    if database_error:
+        st.error("Database unavailable")
+    elif total_records > 0:
+        st.markdown(
+            "<div style='text-align:right'>"
+            "<span class='dc-status'><span class='dc-status-dot'></span>Knowledge base ready</span>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            "<div style='text-align:right'>"
+            "<span style='display:inline-block;padding:.32rem .62rem;border-radius:999px;"
+            "background:#fff7e8;border:1px solid #f0d8a8;color:#80550b;"
+            "font-size:.75rem;font-weight:750'>No documents indexed</span>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+if st.session_state.get("ui_notice"):
+    st.success(st.session_state.pop("ui_notice"))
+
+st.markdown(
+    "<div style='height:1px;background:#dfe6f0;margin:.65rem 0 1rem 0'></div>",
+    unsafe_allow_html=True,
+)
+
+
+# --------------------------------------------------
 # Three-panel workspace
 # --------------------------------------------------
-
 nav_col, knowledge_col, assistant_col = st.columns(
-    [0.19, 0.38, 0.43],
+    [0.19, 0.39, 0.42],
     gap="medium",
 )
 
 
 # ==================================================
-# LEFT PANEL: Workspace navigation and settings
+# LEFT PANEL: Navigation, status and tools
 # ==================================================
-
 with nav_col:
     with st.container(border=True):
+        st.markdown("<p class='dc-eyebrow'>Workspace</p>", unsafe_allow_html=True)
+        st.markdown("### Home")
+        st.caption("Manage your indexed knowledge and assistant settings.")
+
+        st.divider()
+        st.markdown("<p class='dc-eyebrow'>Knowledge base overview</p>", unsafe_allow_html=True)
+
+        metric_col1, metric_col2 = st.columns(2)
+        with metric_col1:
+            st.metric("Documents", len(indexed_sources))
+        with metric_col2:
+            st.metric("Chunks", total_records)
+
+        if database_error:
+            st.error(f"ChromaDB error: {database_error}")
+        elif total_records > 0:
+            st.success("Vector search is ready")
+        else:
+            st.info("Your knowledge base is empty")
+
+        st.divider()
+        st.markdown("<p class='dc-eyebrow'>Quick guide</p>", unsafe_allow_html=True)
         st.markdown(
-            "<p class='brand-title'>📚 DocuCite</p>"
-            "<p class='muted-text'>Document intelligence workspace</p>",
+            "<div class='dc-step'><span class='dc-step-number'>1</span> Upload a document</div>"
+            "<div class='dc-step'><span class='dc-step-number'>2</span> Process and index it</div>"
+            "<div class='dc-step'><span class='dc-step-number'>3</span> Ask questions in chat</div>",
             unsafe_allow_html=True,
         )
 
         st.divider()
-
-        st.markdown("<p class='section-eyebrow'>Workspace</p>", unsafe_allow_html=True)
-        st.markdown("**⌂　Home**")
-        st.caption("Your personal knowledge base")
-
-        st.divider()
-
-        st.markdown("<p class='section-eyebrow'>Knowledge base</p>", unsafe_allow_html=True)
-        st.metric("Indexed chunks", total_records)
-        st.metric("Indexed documents", len(indexed_sources))
-
-        if database_error:
-            st.error(f"Database unavailable: {database_error}")
-        elif total_records > 0:
-            st.markdown(
-                "<span class='status-dot'></span><span>Vector database ready</span>",
-                unsafe_allow_html=True,
-            )
-        else:
-            st.caption("No documents indexed yet")
-
-        st.divider()
-
-        with st.expander("⚙️ Settings and tools"):
+        with st.expander("Settings and developer tools"):
             st.markdown("**Gemini connection test**")
             test_question = st.text_input(
                 "Test prompt",
@@ -287,7 +597,11 @@ with nav_col:
                 key="gemini_test_prompt",
             )
 
-            if st.button("Test Gemini", key="test_gemini_button", use_container_width=True):
+            if st.button(
+                "Test Gemini connection",
+                key="test_gemini_button",
+                use_container_width=True,
+            ):
                 try:
                     with st.spinner("Contacting Gemini..."):
                         llm = get_llm()
@@ -306,7 +620,11 @@ with nav_col:
                 key="diagnostic_search_question",
             )
 
-            if st.button("Run semantic search", key="diagnostic_search_button", use_container_width=True):
+            if st.button(
+                "Run semantic search",
+                key="diagnostic_search_button",
+                use_container_width=True,
+            ):
                 if not diagnostic_question.strip():
                     st.warning("Enter a search query first.")
                 elif total_records == 0:
@@ -322,7 +640,7 @@ with nav_col:
                             st.info("No matching chunks were returned.")
                         else:
                             for result_index, result in enumerate(search_results, start=1):
-                                metadata = result.get("metadata", {})
+                                metadata = result.get("metadata") or {}
                                 st.markdown(
                                     f"**Result {result_index}: "
                                     f"{metadata.get('source', 'Unknown')}**"
@@ -338,7 +656,7 @@ with nav_col:
 
             st.divider()
             st.markdown("**Storage management**")
-            st.caption("This permanently deletes all indexed chunks from ChromaDB.")
+            st.caption("Delete all indexed chunks from ChromaDB. Original files are not deleted.")
             confirm_clear = st.checkbox(
                 "I understand; delete all indexed records",
                 key="confirm_clear_storage",
@@ -369,37 +687,37 @@ with nav_col:
 
 
 # ==================================================
-# CENTER PANEL: Upload and knowledge base
+# CENTER PANEL: Upload, indexing and document list
 # ==================================================
-
 with knowledge_col:
     with st.container(border=True):
-        st.markdown("<p class='section-eyebrow'>Knowledge workspace</p>", unsafe_allow_html=True)
+        st.markdown("<p class='dc-eyebrow'>Your files</p>", unsafe_allow_html=True)
         st.title("Knowledge Base")
-        st.caption("Upload documents and make them searchable by the AI assistant.")
+        st.caption("Upload documents and make their content searchable by DocuCite.")
 
+        st.markdown("**Add documents**")
         uploaded_files = st.file_uploader(
-            "Add documents to your knowledge base",
+            "Drag and drop files here, or browse your computer",
             type=["pdf", "txt", "docx"],
             accept_multiple_files=True,
             help="Supported formats: PDF, TXT and DOCX.",
             key="knowledge_file_uploader",
+            label_visibility="visible",
         )
 
         if uploaded_files:
-            st.caption(f"{len(uploaded_files)} file(s) selected")
+            st.caption(f"{len(uploaded_files)} file(s) ready to process")
             for uploaded_file in uploaded_files:
-                file_columns = st.columns([0.62, 0.38])
+                file_columns = st.columns([0.72, 0.28])
                 with file_columns[0]:
                     st.write(f"📄 {uploaded_file.name}")
                 with file_columns[1]:
                     st.caption(format_file_size(uploaded_file.size))
 
-        process_disabled = not uploaded_files
         if st.button(
-            "＋  Process and index documents",
+            "Process and index documents",
             type="primary",
-            disabled=process_disabled,
+            disabled=not uploaded_files,
             use_container_width=True,
             key="process_and_index_button",
         ):
@@ -423,7 +741,10 @@ with knowledge_col:
 
             if not all_documents:
                 status_area.empty()
-                st.warning("No readable text was extracted. Check that the files contain selectable text.")
+                st.warning(
+                    "No readable text was extracted. Check that the files "
+                    "contain selectable text. Scanned PDFs need OCR."
+                )
                 for filename, error_message in failed_files:
                     st.error(f"{filename}: {error_message}")
             else:
@@ -438,6 +759,7 @@ with knowledge_col:
                     status_area.info("Generating Gemini embeddings and saving to ChromaDB...")
                     stored_count = store_chunks(chunks)
                     status_area.empty()
+
                     indexed_file_count = len({
                         document.get("source")
                         for document in all_documents
@@ -449,9 +771,9 @@ with knowledge_col:
                     )
 
                     if failed_files:
-                        for filename, error_message in failed_files:
-                            st.warning(f"Could not process {filename}: {error_message}")
-
+                        st.session_state["ui_notice"] += (
+                            f" {len(failed_files)} file(s) could not be processed."
+                        )
                     st.rerun()
 
                 except Exception as error:
@@ -460,38 +782,92 @@ with knowledge_col:
                     st.exception(error)
 
         st.divider()
-
-        # Refresh the persistent database view after indexing or clearing.
-        try:
-            total_records = get_collection_count()
-            indexed_sources = get_indexed_sources()
-        except Exception as error:
-            total_records = 0
-            indexed_sources = {}
-            st.error(f"Could not read the knowledge base: {error}")
-
-        header_columns = st.columns([0.68, 0.32])
-        with header_columns[0]:
-            st.subheader("Your documents")
-        with header_columns[1]:
-            st.caption(f"{len(indexed_sources)} indexed · {total_records} chunks")
+        st.markdown("<p class='dc-eyebrow'>Library</p>", unsafe_allow_html=True)
+        library_header_left, library_header_right = st.columns([0.68, 0.32])
+        with library_header_left:
+            st.subheader("Indexed documents")
+        with library_header_right:
+            st.caption(f"{len(indexed_sources)} files · {total_records} chunks")
 
         if indexed_sources:
             for source_name, chunk_count in sorted(indexed_sources.items()):
                 with st.container(border=True):
-                    row_columns = st.columns([0.58, 0.22, 0.20])
-                    extension = source_name.rsplit(".", 1)[-1].upper() if "." in source_name else "FILE"
+                    row_columns = st.columns(
+                        [0.43, 0.18, 0.17, 0.22],
+                        vertical_alignment="center",
+                    )
+                    extension = (
+                        source_name.rsplit(".", 1)[-1].upper()
+                        if "." in source_name else "FILE"
+                    )
+
                     with row_columns[0]:
                         st.markdown(f"**📄 {source_name}**")
                         st.caption(f"{extension} document")
+
                     with row_columns[1]:
                         st.markdown(":green[● Indexed]")
+
                     with row_columns[2]:
                         st.caption(f"{chunk_count} chunks")
+
+                    with row_columns[3]:
+                        # Per-document deletion is scoped to the exact source filename.
+                        with st.popover("Manage", use_container_width=True):
+                            st.markdown(f"**{source_name}**")
+                            st.caption(
+                                f"This removes its {chunk_count} indexed chunk(s) "
+                                "from ChromaDB. Your original file is not deleted."
+                            )
+                            confirm_key = f"confirm_delete_{source_name}"
+                            confirm_delete = st.checkbox(
+                                "Confirm deletion",
+                                key=confirm_key,
+                            )
+
+                            if st.button(
+                                "Delete indexed document",
+                                type="primary",
+                                disabled=not confirm_delete,
+                                key=f"delete_document_{source_name}",
+                                use_container_width=True,
+                            ):
+                                try:
+                                    deleted_count = delete_document(source_name)
+
+                                    # Remove this document from the current in-memory previews.
+                                    st.session_state["extracted_documents"] = [
+                                        document
+                                        for document in st.session_state["extracted_documents"]
+                                        if document.get("source") != source_name
+                                    ]
+                                    st.session_state["document_chunks"] = [
+                                        chunk
+                                        for chunk in st.session_state["document_chunks"]
+                                        if (chunk.get("metadata") or {}).get("source") != source_name
+                                    ]
+
+                                    # Clear old answers so citations to deleted files are not left visible.
+                                    st.session_state["chat_history"] = []
+                                    st.session_state["qa_result"] = None
+                                    st.session_state["ui_notice"] = (
+                                        f"Deleted {source_name}: {deleted_count} indexed chunk(s) removed. "
+                                        "The original file on your computer was not deleted."
+                                    )
+                                    if confirm_key in st.session_state:
+                                        del st.session_state[confirm_key]
+                                    st.rerun()
+
+                                except Exception as error:
+                                    st.error("Could not delete this indexed document.")
+                                    st.exception(error)
         else:
-            st.info(
-                "Your knowledge base is empty. Upload a PDF, TXT or DOCX file above, "
-                "then select **Process and index documents**."
+            st.markdown(
+                "<div class='dc-empty'>"
+                "<strong>Your knowledge base is empty</strong><br>"
+                "Upload a PDF, TXT or DOCX file above, then process it to get started."
+                "</div>",
+                unsafe_allow_html=True,
             )
 
         if st.session_state["extracted_documents"] or st.session_state["document_chunks"]:
@@ -521,45 +897,54 @@ with knowledge_col:
 # ==================================================
 # RIGHT PANEL: AI assistant and RAG chat
 # ==================================================
-
 with assistant_col:
     with st.container(border=True):
-        assistant_header, chat_actions = st.columns([0.72, 0.28])
+        assistant_header, chat_actions = st.columns([0.72, 0.28], vertical_alignment="center")
 
         with assistant_header:
-            st.markdown("### 🤖 AI Assistant")
+            st.markdown("<p class='dc-eyebrow'>Ask your knowledge base</p>", unsafe_allow_html=True)
+            st.markdown("### ✨ DocuCite Assistant")
             if total_records > 0:
                 st.markdown(
-                    "<span class='status-dot'></span><span class='muted-text'>RAG active · Knowledge base ready</span>",
+                    "<span class='dc-status'><span class='dc-status-dot'></span>RAG active</span>",
                     unsafe_allow_html=True,
                 )
             else:
-                st.caption("Knowledge base not indexed yet")
+                st.caption("Index a document to activate document Q&A.")
 
         with chat_actions:
-            if st.button("＋ New chat", key="new_chat_button", use_container_width=True):
+            if st.button(
+                "＋ New chat",
+                key="new_chat_button",
+                use_container_width=True,
+            ):
                 st.session_state["chat_history"] = []
                 st.session_state["qa_result"] = None
                 st.rerun()
 
         st.divider()
 
-        # Chat history panel
         with st.container(height=590, border=False):
             if not st.session_state["chat_history"]:
                 with st.chat_message("assistant"):
                     st.markdown(
                         "Hello! I'm DocuCite, your document assistant. "
-                        "Upload and index your files, then ask me questions "
-                        "about their content."
+                        "I can answer questions using the files in your knowledge base."
                     )
                     if indexed_sources:
                         st.caption(
-                            "Indexed knowledge: "
+                            "Available documents: "
                             + ", ".join(sorted(indexed_sources.keys())[:4])
                         )
                     else:
-                        st.caption("No documents have been indexed yet.")
+                        st.caption("Start by uploading and indexing a document in the middle panel.")
+
+                    st.markdown("**Try asking:**")
+                    st.markdown(
+                        "- Summarize this document.\n"
+                        "- What are the key points?\n"
+                        "- Explain a specific concept from my notes."
+                    )
 
             for chat_message in st.session_state["chat_history"]:
                 render_chat_message(chat_message)
@@ -607,7 +992,10 @@ with assistant_col:
             except Exception as error:
                 assistant_message = {
                     "role": "assistant",
-                    "content": f"I couldn't answer that question because an error occurred: {error}",
+                    "content": (
+                        "I couldn't answer that question because an error occurred: "
+                        f"{error}"
+                    ),
                     "sources": [],
                     "retrieved_documents": [],
                 }
@@ -616,4 +1004,7 @@ with assistant_col:
             st.session_state["qa_result"] = assistant_message
             st.rerun()
 
-        st.caption("AI can make mistakes. Verify important information against your documents.")
+        st.caption(
+            "DocuCite uses your indexed documents to answer. "
+            "Check the source references for important information."
+        )
