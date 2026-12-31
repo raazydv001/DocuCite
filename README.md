@@ -57,49 +57,56 @@ PyMuPDF	PDF text extraction, page by page
 python-docx	DOCX text extraction
 python-dotenv	Load environment variables from .env
 
-📁 Project Structure
+## 📁 Project Structure
+
 DocuCite/
 │
-├── app.py                         # Streamlit application and UI
+├── app.py                          # Main Streamlit application
 │
-├── config/
+├── config/                         # Application configuration
 │   ├── __init__.py
-│   ├── settings.py                # Environment variables and app settings
-│   └── llm.py                     # Gemini chat model initialization
+│   ├── settings.py                 # Environment variables and app settings
+│   └── llm.py                      # Gemini LLM initialization
 │
-├── document_processing/
+├── document_processing/            # Document loading and processing
 │   ├── __init__.py
-│   ├── loaders.py                 # PDF, TXT and DOCX text extraction
-│   └── chunker.py                 # Split extracted text into chunks
+│   ├── loaders.py                  # PDF, TXT and DOCX text extraction
+│   └── chunker.py                  # Text splitting and chunk generation
 │
-├── rag/
+├── rag/                            # Retrieval-Augmented Generation pipeline
 │   ├── __init__.py
-│   ├── embeddings.py              # Gemini embedding model
-│   ├── vector_store.py            # ChromaDB storage and deletion
-│   ├── retriever.py               # Semantic retrieval
-│   └── pipeline.py                # RAG question-answering pipeline
+│   ├── embeddings.py               # Gemini embedding generation
+│   ├── vector_store.py             # ChromaDB storage and management
+│   ├── retriever.py                # Semantic search and retrieval
+│   └── pipeline.py                 # End-to-end RAG workflow
 │
-├── prompts/
+├── prompts/                        # LLM prompt templates
 │   ├── __init__.py
-│   └── qa_prompt.py               # Instructions for grounded AI answers
+│   └── qa_prompt.py                # Instructions for grounded answers
 │
-├── utils/
-│   └── validators.py              # Validation helpers (if used)
+├── utils/                          # Utility functions
+│   └── validators.py               # Input and validation helpers
 │
-├── data/
-│   └── uploads/                   # Upload workspace (if enabled)
+├── data/                           # Local application data
+│   └── uploads/                    # Uploaded documents (if enabled)
 │
-├── chroma_db/                     # Local persistent ChromaDB data
-├── tests/                         # Automated tests
+├── chroma_db/                      # Persistent ChromaDB storage (generated)
 │
-├── .env                           # Local secrets and configuration (not committed)
-├── .env.example                   # Example environment configuration
-├── .gitignore
-├── requirements.txt
-└── README.md
+├── tests/                          # Automated tests
+│
+├── .env                            # API keys and local configuration
+├── .env.example                    # Example environment variables
+├── .gitignore                      # Files and folders excluded from Git
+├── requirements.txt                # Python dependencies
+└── README.md                       # Project documentation
 
 
-chroma_db/ is generated and populated when documents are indexed. It is local application data and should not be committed to GitHub.
+### Important Notes
+
+- **`.env`** — Stores your API keys and secrets. Never commit this file to GitHub.
+- **`.env.example`** — Provides a template for the required environment variables.
+- **`chroma_db/`** — Generated locally when documents are indexed. Its database files should not be committed to GitHub.
+- **`data/uploads/`** — Used as a local upload directory when file storage is enabled.
 
 ⚙️ Getting Started
 Follow these steps to run DocuCite locally.
