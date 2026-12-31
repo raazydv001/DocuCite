@@ -7,11 +7,13 @@ from document_processing.chunker import split_documents
 
 from rag.vector_store import store_chunks, get_collection_count
 from rag.retriever import retrieve_documents
-
+from rag.pipeline import answer_question
 # --------------------------------------------------
 # Page Configuration
 # --------------------------------------------------
-
+if "qa_result" not in st.session_state:
+    st.session_state["qa_result"] = None
+    
 st.set_page_config(
     page_title="DocuCite",
     page_icon="📚",
@@ -268,6 +270,112 @@ if st.button("Generate Embeddings and Store in ChromaDB"):
 
             st.error("Unable to store chunks in ChromaDB.")
             st.exception(e)
+
+
+# --------------------------------------------------
+# Stage 5: RAG Question Answering
+# --------------------------------------------------
+
+st.divider()
+
+st.header("💬 Step 5: Ask Your Documents")
+
+st.write(
+    "Ask questions about your uploaded documents. "
+    "Gemini will generate answers using relevant document content."
+)
+
+user_query = st.text_area(
+    "Enter your question",
+    placeholder="What are the four pillars of OOP in Java?",
+    height=100,
+    key="rag_question"
+)
+
+if st.button("Ask DocuCite", type="primary"):
+
+    if not user_query.strip():
+
+        st.warning("Please enter a question first.")
+
+    else:
+
+        try:
+
+            with st.spinner(
+                "Reading relevant documents and generating your answer..."
+            ):
+
+                result = answer_question(
+                    question=user_query,
+                    top_k=3
+                )
+
+                st.session_state["qa_result"] = result
+
+        except Exception as e:
+
+            st.error("Unable to generate an answer.")
+            st.exception(e)
+
+
+# --------------------------------------------------
+# Display RAG Answer
+# --------------------------------------------------
+
+if st.session_state.get("qa_result"):
+
+    result = st.session_state["qa_result"]
+
+    st.subheader("📝 Answer")
+
+    st.markdown(result["answer"])
+
+    # Display source citations.
+    if result["sources"]:
+
+        st.subheader("📚 Sources")
+
+        for source in result["sources"]:
+
+            source_name = source["source"]
+            page_number = source["page"]
+
+            if page_number is not None:
+
+                st.write(
+                    f"- **{source_name}** — Page {page_number}"
+                )
+
+            else:
+
+                st.write(
+                    f"- **{source_name}**"
+                )
+
+    # Show retrieved text for transparency.
+    if result["retrieved_documents"]:
+
+        with st.expander("View retrieved document chunks"):
+
+            for index, document in enumerate(
+                result["retrieved_documents"]
+            ):
+
+                st.markdown(
+                    f"**Retrieved Chunk {index + 1}**"
+                )
+
+                st.write(
+                    document["text"]
+                )
+
+                st.caption(
+                    f"Similarity distance: "
+                    f"{document['distance']:.4f}"
+                )
+
+                st.divider()
 
 
 # --------------------------------------------------
